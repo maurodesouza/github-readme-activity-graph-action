@@ -40,18 +40,6 @@ runs:
       with:
         node-version-file: "${{ github.action_path }}/.nvmrc"
 
-    - name: Configure pnpm store
-      shell: bash
-      run: pnpm config set store-dir ~/.pnpm-store
-
-    - name: Cache pnpm store
-      uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
-      with:
-        path: ~/.pnpm-store
-        key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-        restore-keys: |
-          ${{ runner.os }}-pnpm-store-
-
     - name: Install dependencies
       run: pnpm install --frozen-lockfile
       shell: bash
