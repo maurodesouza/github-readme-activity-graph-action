@@ -1,0 +1,85 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test
+        run: pnpm test
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run the action
+        id: graph
+        uses: ./
+        with:
+          username: ${{ github.repository_owner }}
+          options: theme=dracula&hide_border=true
+          output_path: dist/ci/activity-graph.svg
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check the generated SVG
+        shell: bash
+        env:
+          EXPECTED_PATH: dist/ci/activity-graph.svg
+          OUTPUT_PATH: ${{ steps.graph.outputs.path }}
+        run: |
+          if [ "$OUTPUT_PATH" != "$EXPECTED_PATH" ]; then
+            echo "::error::Expected the path output to be '$EXPECTED_PATH', got '$OUTPUT_PATH'"
+            exit 1
+          fi
+
+          if [ ! -s "$OUTPUT_PATH" ]; then
+            echo "::error::'$OUTPUT_PATH' was not created or is empty"
+            exit 1
+          fi
+
+          if ! grep -q '<svg' "$OUTPUT_PATH" || ! grep -q '</svg>' "$OUTPUT_PATH"; then
+            echo "::error::'$OUTPUT_PATH' is not an SVG document"
+            exit 1
+          fi
+
+          if grep -q 'Something unexpected happened' "$OUTPUT_PATH"; then
+            echo "::error::'$OUTPUT_PATH' contains the upstream error message"
+            exit 1
+          fi
+
+          echo "'$OUTPUT_PATH' is a valid SVG ($(wc -c < "$OUTPUT_PATH") bytes)"
